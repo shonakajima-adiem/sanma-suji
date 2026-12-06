@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<title>三麻 残り筋カウンター</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  :root {
+    --bg: #121212;
+    --panel: #1c1c1e;
+    --panel-2: #262629;
+    --text: #f2f2f2;
+    --text-dim: #8e8e93;
+    --pin: #2d7dd2;      /* 筒子: 青〜シアン */
+    --pin-bright: #4fb0e8;
+    --sou: #1fa968;      /* 索子: 緑〜エメラルド */
+    --sou-bright: #37d98b;
+    --done: #2a2a2d;
+    --done-text: #5a5a5f;
+    --good: #37d98b;     /* 7筋以上 */
+    --warn: #ffb02e;     /* 4〜6筋 */
+    --danger: #ff453a;   /* 3筋以下 */
+    --reset: #3a3a3d;
+    --reset-arm: #b3261e;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    overscroll-behavior: none;
+  }
+
+  body {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* ===== 上部ステータス ===== */
+  .status {
+    flex: 0 0 auto;
+    text-align: center;
+    padding: 2.2vh 12px 1.6vh;
+  }
+
+  .status .count {
+    font-size: clamp(2.4rem, 12vw, 4rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    transition: color 0.2s;
+  }
+  .status .count .unit {
+    font-size: 0.42em;
+    font-weight: 600;
+    color: var(--text-dim);
+    margin-left: 0.2em;
+  }
+  .status .count .num {
+    transition: color 0.2s;
+  }
+
+  .status .rate {
+    margin-top: 0.5vh;
+    font-size: clamp(0.85rem, 4vw, 1.1rem);
+    font-weight: 600;
+    color: var(--text-dim);
+  }
+  .status .rate b {
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  /* 残り筋数レベル色 */
+  .lv-good .num, .lv-good { color: var(--good); }
+  .lv-warn .num, .lv-warn { color: var(--warn); }
+  .lv-danger .num, .lv-danger { color: var(--danger); }
+
+  /* ===== 中央ボタンエリア ===== */
+  .board {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 0 10px;
+    min-height: 0;
+  }
+
+  .col {
+    display: grid;
+    grid-template-rows: auto repeat(6, 1fr);
+    gap: 8px;
+    min-height: 0;
+  }
+
+  .col-label {
+    text-align: center;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+    padding-bottom: 2px;
+  }
+  .col-pin .col-label { color: var(--pin-bright); }
+  .col-sou .col-label { color: var(--sou-bright); }
+
+  .suji {
+    touch-action: manipulation;
+    border: none;
+    border-radius: 14px;
+    font-family: inherit;
+    font-size: clamp(1.1rem, 6.5vw, 1.8rem);
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35em;
+    position: relative;
+    cursor: pointer;
+    transition: transform 0.08s, background 0.15s, color 0.15s, box-shadow 0.15s;
+    min-height: 0;
+  }
+  .suji:active { transform: scale(0.96); }
+
+  .col-pin .suji {
+    background: linear-gradient(160deg, var(--pin-bright), var(--pin));
+    box-shadow: 0 2px 10px rgba(45,125,210,0.35);
+  }
+  .col-sou .suji {
+    background: linear-gradient(160deg, var(--sou-bright), var(--sou));
+    box-shadow: 0 2px 10px rgba(31,169,104,0.35);
+  }
+
+  /* 通過済み（安全）状態 */
+  .suji.done {
+    background: var(--done) !important;
+    color: var(--done-text) !important;
+    box-shadow: none !important;
+    text-decoration: line-through;
+    text-decoration-thickness: 2px;
+  }
+  .suji.done .tag {
+    text-decoration: none;
+  }
+  .tag {
+    position: absolute;
+    top: 4px;
+    right: 7px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    opacity: 0;
+    color: var(--done-text);
+  }
+  .suji.done .tag { opacity: 1; }
+
+  /* ===== 下部リセット ===== */
+  .footer {
+    flex: 0 0 auto;
+    padding: 1.6vh 14px calc(1.6vh + 4px);
+  }
+  .reset {
+    touch-action: manipulation;
+    width: 100%;
+    border: none;
+    border-radius: 16px;
+    padding: 2.2vh 0;
+    font-family: inherit;
+    font-size: clamp(1rem, 5vw, 1.25rem);
+    font-weight: 700;
+    color: var(--text);
+    background: var(--reset);
+    cursor: pointer;
+    transition: background 0.15s, transform 0.08s, color 0.15s;
+  }
+  .reset:active { transform: scale(0.98); }
+  .reset.armed {
+    background: var(--reset-arm);
+    color: #fff;
+    animation: pulse 0.6s ease-in-out infinite alternate;
+  }
+  @keyframes pulse {
+    from { box-shadow: 0 0 0 0 rgba(179,38,30,0.5); }
+    to   { box-shadow: 0 0 0 8px rgba(179,38,30,0); }
+  }
+</style>
+</head>
+<body>
+  <!-- 上部ステータス -->
+  <div class="status" id="status">
+    <div class="count" id="count">
+      残り <span class="num" id="num">12</span><span class="unit">/ 12 筋</span>
+    </div>
+    <div class="rate">1筋あたり放銃率目安 <b id="rate">8.3%</b></div>
+  </div>
+
+  <!-- 中央ボタン -->
+  <div class="board">
+    <div class="col col-pin" id="col-pin">
+      <div class="col-label">筒子 (ピンズ)</div>
+    </div>
+    <div class="col col-sou" id="col-sou">
+      <div class="col-label">索子 (ソーズ)</div>
+    </div>
+  </div>
+
+  <!-- 下部リセット -->
+  <div class="footer">
+    <button class="reset" id="reset">次局リセット（全解除）</button>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "sanma_suji_state_v1";
+
+  // 12筋の定義
+  var SUJIS = {
+    p: [[1,4],[2,5],[3,6],[4,7],[5,8],[6,9]],
+    s: [[1,4],[2,5],[3,6],[4,7],[5,8],[6,9]]
+  };
+
+  // 状態: key -> true(通過済み)/false(未通過)
+  var state = {};
+
+  // ---- 状態の読み込み ----
+  function loadState() {
+    state = {};
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var saved = JSON.parse(raw);
+        if (saved && typeof saved === "object") {
+          state = saved;
+        }
+      }
+    } catch (e) { state = {}; }
+    // 欠けているキーを未通過で補完
+    ["p", "s"].forEach(function (suit) {
+      SUJIS[suit].forEach(function (pair) {
+        var key = pair[0] + "-" + pair[1] + suit;
+        if (typeof state[key] !== "boolean") state[key] = false;
+      });
+    });
+  }
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function vibrate(ms) {
+    if (navigator && typeof navigator.vibrate === "function") {
+      try { navigator.vibrate(ms); } catch (e) {}
+    }
+  }
+
+  // ---- ボタン生成 ----
+  function buildButtons() {
+    ["p", "s"].forEach(function (suit) {
+      var col = document.getElementById(suit === "p" ? "col-pin" : "col-sou");
+      SUJIS[suit].forEach(function (pair) {
+        var key = pair[0] + "-" + pair[1] + suit;
+        var btn = document.createElement("button");
+        btn.className = "suji";
+        btn.setAttribute("data-key", key);
+        var suitChar = suit === "p" ? "筒" : "索";
+        btn.innerHTML =
+          '<span class="label">' + pair[0] + "-" + pair[1] + suitChar + "</span>" +
+          '<span class="tag">済</span>';
+        btn.addEventListener("click", function () { toggle(key, btn); });
+        col.appendChild(btn);
+      });
+    });
+  }
+
+  function toggle(key, btn) {
+    state[key] = !state[key];
+    btn.classList.toggle("done", state[key]);
+    vibrate(20);
+    saveState();
+    render();
+  }
+
+  // ---- 表示更新 ----
+  function render() {
+    var remaining = 0;
+    var total = 0;
+    document.querySelectorAll(".suji").forEach(function (btn) {
+      var key = btn.getAttribute("data-key");
+      total++;
+      var done = !!state[key];
+      btn.classList.toggle("done", done);
+      if (!done) remaining++;
+    });
+
+    document.getElementById("num").textContent = remaining;
+
+    // 放銃率目安: 1 / 残り筋数 を %表示（小数第1位）。残り0は0.0%
+    var rate = remaining > 0 ? (1 / remaining) * 100 : 0;
+    document.getElementById("rate").textContent = rate.toFixed(1) + "%";
+
+    // レベル色: 7以上=緑, 4〜6=黄/橙, 3以下=赤
+    var countEl = document.getElementById("count");
+    countEl.classList.remove("lv-good", "lv-warn", "lv-danger");
+    if (remaining >= 7) countEl.classList.add("lv-good");
+    else if (remaining >= 4) countEl.classList.add("lv-warn");
+    else countEl.classList.add("lv-danger");
+  }
+
+  // ---- 2段階リセット ----
+  var resetBtn = document.getElementById("reset");
+  var armed = false;
+  var armTimer = null;
+  var DEFAULT_LABEL = "次局リセット（全解除）";
+  var ARM_LABEL = "本当にリセット？（再タップで実行）";
+
+  function disarm() {
+    armed = false;
+    resetBtn.classList.remove("armed");
+    resetBtn.textContent = DEFAULT_LABEL;
+    if (armTimer) { clearTimeout(armTimer); armTimer = null; }
+  }
+
+  resetBtn.addEventListener("click", function () {
+    if (!armed) {
+      armed = true;
+      resetBtn.classList.add("armed");
+      resetBtn.textContent = ARM_LABEL;
+      vibrate(20);
+      armTimer = setTimeout(disarm, 2000); // 2秒で元に戻る
+    } else {
+      // 実行
+      Object.keys(state).forEach(function (k) { state[k] = false; });
+      saveState();
+      render();
+      vibrate([20, 40, 20]);
+      disarm();
+    }
+  });
+
+  // ---- 初期化 ----
+  loadState();
+  buildButtons();
+  render();
+
+  // ダブルタップズーム抑止（iOS Safari 等の保険）
+  var lastTouch = 0;
+  document.addEventListener("touchend", function (e) {
+    var now = Date.now();
+    if (now - lastTouch <= 300) { e.preventDefault(); }
+    lastTouch = now;
+  }, { passive: false });
+})();
+</script>
+</body>
+</html>
