@@ -58,7 +58,7 @@
   /* ===== 上部ステータス（2カラム均等配置） ===== */
   .status {
     flex: 0 0 auto;
-    padding: 2.0vh 10px 1.4vh;
+    padding: 1.6vh 10px 1.2vh;
   }
 
   .status-grid {
@@ -111,6 +111,88 @@
   .lv-good .num, .lv-good { color: var(--good); }
   .lv-warn .num, .lv-warn { color: var(--warn); }
   .lv-danger .num, .lv-danger { color: var(--danger); }
+
+  /* ===== 状況トグル（セグメントボタン） ===== */
+  .toggles {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 1.0vh;
+  }
+  .seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: var(--panel);
+    border: 1px solid var(--panel-2);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .seg button {
+    touch-action: manipulation;
+    -webkit-appearance: none;
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: inherit;
+    font-size: clamp(0.72rem, 3.6vw, 0.92rem);
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    padding: 0.95vh 2px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s;
+  }
+  .seg button:active { transform: scale(0.97); }
+  /* 選択中の基本色 */
+  .seg button.active { color: #fff; }
+  /* 落ち着いた状態（相手：子／自分：良形） */
+  .seg button.tone-calm.active { background: #2d6cb0; }
+  /* 警戒（相手：親）＝オレンジ */
+  .seg button.tone-warn.active {
+    background: var(--warn);
+    color: #121212;
+  }
+  /* 最警戒（自分：愚形）＝レッド */
+  .seg button.tone-danger.active { background: var(--danger); }
+
+  /* ===== 勝負打点ラインガイドバー ===== */
+  .guide {
+    margin-top: 1.0vh;
+    background: var(--panel);
+    border: 1px solid var(--panel-2);
+    border-left: 4px solid var(--warn);
+    border-radius: 10px;
+    padding: 0.8vh 10px;
+    transition: border-left-color 0.2s;
+  }
+  .guide-head {
+    font-size: clamp(0.6rem, 2.8vw, 0.72rem);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
+    margin-bottom: 0.25vh;
+    white-space: nowrap;
+  }
+  .guide-body {
+    font-size: clamp(0.82rem, 4.2vw, 1.05rem);
+    font-weight: 800;
+    line-height: 1.25;
+    color: var(--text);
+    letter-spacing: -0.01em;
+  }
+  .guide-body .sep {
+    color: var(--text-dim);
+    font-weight: 600;
+    margin: 0 0.25em;
+  }
+  .guide-body .ko { color: var(--pin-bright); }
+  .guide-body .oya { color: var(--sou-bright); }
+  .guide-body .pt { color: var(--text); }
+  /* 残り筋数レベルに応じた左帯色 */
+  .guide.lv-good { border-left-color: var(--good); }
+  .guide.lv-warn { border-left-color: var(--warn); }
+  .guide.lv-danger { border-left-color: var(--danger); }
 
   /* ===== 中央ボタンエリア ===== */
   .board {
@@ -237,6 +319,24 @@
         <div class="stat-value"><span class="num" id="rate">8.3</span><span class="unit">%</span></div>
       </div>
     </div>
+
+    <!-- 状況トグル（相手リーチ：子/親、自分の待ち：良形/愚形） -->
+    <div class="toggles">
+      <div class="seg" id="seg-opp" role="group" aria-label="相手リーチ">
+        <button type="button" class="tone-calm active" data-val="child">相手：子</button>
+        <button type="button" class="tone-warn" data-val="dealer">相手：親</button>
+      </div>
+      <div class="seg" id="seg-shape" role="group" aria-label="自分の待ち">
+        <button type="button" class="tone-calm active" data-val="good">自分：良形</button>
+        <button type="button" class="tone-danger" data-val="bad">自分：愚形</button>
+      </div>
+    </div>
+
+    <!-- 勝負打点ラインガイド（天鳳ルール・ランクスライド自動計算） -->
+    <div class="guide" id="guide">
+      <div class="guide-head" id="guide-head">勝負目安（必要打点ライン）</div>
+      <div class="guide-body" id="guide-body"></div>
+    </div>
   </div>
 
   <!-- 中央ボタン -->
@@ -346,6 +446,7 @@
   "use strict";
 
   var STORAGE_KEY = "sanma_suji_state_v1";
+  var SETTINGS_KEY = "sanma_suji_settings_v1";
 
   // 12筋の定義
   var SUJIS = {
@@ -355,6 +456,26 @@
 
   // 状態: key -> true(通過済み)/false(未通過)
   var state = {};
+
+  // 状況トグルの設定: opponent(child/dealer), shape(good/bad)
+  var settings = { opponent: "child", shape: "good" };
+
+  function loadSettings() {
+    try {
+      var raw = localStorage.getItem(SETTINGS_KEY);
+      if (raw) {
+        var saved = JSON.parse(raw);
+        if (saved && typeof saved === "object") {
+          if (saved.opponent === "child" || saved.opponent === "dealer") settings.opponent = saved.opponent;
+          if (saved.shape === "good" || saved.shape === "bad") settings.shape = saved.shape;
+        }
+      }
+    } catch (e) {}
+  }
+
+  function saveSettings() {
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+  }
 
   // ---- 状態の読み込み ----
   function loadState() {
@@ -414,6 +535,129 @@
     render();
   }
 
+  // ---- 状況トグル（セグメントボタン）の配線 ----
+  function setupToggles() {
+    var oppSeg = document.getElementById("seg-opp");
+    var shapeSeg = document.getElementById("seg-shape");
+
+    function wire(seg, prop) {
+      seg.querySelectorAll("button").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var val = btn.getAttribute("data-val");
+          if (settings[prop] === val) return;
+          settings[prop] = val;
+          // 同セグメント内のactiveを付け替え
+          seg.querySelectorAll("button").forEach(function (b) {
+            b.classList.toggle("active", b === btn);
+          });
+          vibrate(15);
+          saveSettings();
+          render();
+        });
+      });
+    }
+
+    wire(oppSeg, "opponent");
+    wire(shapeSeg, "shape");
+  }
+
+  // 保存済み設定をトグルUIへ反映
+  function syncToggleUI() {
+    document.querySelectorAll("#seg-opp button").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-val") === settings.opponent);
+    });
+    document.querySelectorAll("#seg-shape button").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-val") === settings.shape);
+    });
+  }
+
+  // ========================================================================
+  // 勝負打点ラインガイド（ランクスライド自動計算）
+  //   天鳳ルール（北抜きあり・ツモ損あり・ラス回避重視）の期待値基準。
+  //   残り筋数から基準ランク(baseIndex)を出し、状況トグルでランクをスライドさせる。
+  // ========================================================================
+
+  // 打点ランク配列（index 0 = 最も安く勝負可 → index 6 = 最も要重い／オリ）
+  var CHILD_RANKS  = ["2000点〜", "3900点〜", "5200点〜", "満貫(8000)〜", "跳満(12000)〜", "倍満(16000)〜", "ベタオリ推奨"];
+  var DEALER_RANKS = ["2000点〜", "2900点〜", "5800点〜", "7700点〜", "満貫(12000)〜", "跳満(18000)〜", "倍満(24000)〜"];
+
+  // 残り筋数 → 子の基準インデックス（childBase）
+  function childBaseIndex(r) {
+    if (r >= 9) return 0;   // 9-12筋: 2000点〜
+    if (r >= 7) return 1;   // 7-8筋 : 3900点〜
+    if (r === 6) return 2;  // 6筋   : 5200点〜
+    if (r >= 4) return 3;   // 4-5筋 : 満貫(8000)
+    if (r === 3) return 4;  // 3筋   : 跳満(12000)
+    if (r === 2) return 5;  // 2筋   : 倍満(16000)
+    return 6;               // 1筋   : ベタオリ
+  }
+
+  // 残り筋数 → 親の基準インデックス（dealerBase）
+  function dealerBaseIndex(r) {
+    if (r >= 9) return 0;   // 9-12筋: 2000点〜
+    if (r >= 7) return 1;   // 7-8筋 : 2900点〜
+    if (r >= 5) return 2;   // 5-6筋 : 5800点〜
+    if (r === 4) return 3;  // 4筋   : 7700点〜
+    if (r === 3) return 4;  // 3筋   : 満貫(12000)
+    if (r === 2) return 5;  // 2筋   : 跳満(18000)
+    return 6;               // 1筋   : 倍満(24000)
+  }
+
+  // 状況補正（ランクスライド量）
+  //   相手：親  → 放銃ダメージ増・ラス直撃回避重視で +1 ランク
+  //   自分：愚形 → 和了率低下で +1 ランク（＝勝負の見返りが減るため要打点UP）
+  function slideAmount() {
+    var s = 0;
+    if (settings.opponent === "dealer") s += 1;
+    if (settings.shape === "bad") s += 1;
+    return s;
+  }
+
+  function clampIndex(i) {
+    if (i < 0) return 0;
+    if (i > 6) return 6;
+    return i;
+  }
+
+  function renderGuide(remaining) {
+    var bodyEl = document.getElementById("guide-body");
+    var headEl = document.getElementById("guide-head");
+    var guideEl = document.getElementById("guide");
+
+    // 見出し（現在の状況を反映）
+    var oppLabel = settings.opponent === "dealer" ? "相手:親" : "相手:子";
+    var shapeLabel = settings.shape === "bad" ? "自分:愚形" : "自分:良形";
+    headEl.textContent = "勝負目安（" + oppLabel + "／" + shapeLabel + "）";
+
+    // 残り0筋は両面待ちなし
+    if (remaining <= 0) {
+      bodyEl.innerHTML = '<span class="pt">両面待ちなし（愚形・単騎のみ警戒）</span>';
+    } else {
+      var slide = slideAmount();
+      var ci = clampIndex(childBaseIndex(remaining) + slide);
+      var di = clampIndex(dealerBaseIndex(remaining) + slide);
+      var ko = CHILD_RANKS[ci];
+      var oya = DEALER_RANKS[di];
+
+      // 補正なし・最も広い帯のときだけ「広めに勝負可」を付記
+      var note = (slide === 0 && remaining >= 9)
+        ? '<span class="sep">（広めに勝負可）</span>'
+        : "";
+
+      bodyEl.innerHTML =
+        '<span class="ko">子：' + ko + "</span>" +
+        '<span class="sep">／</span>' +
+        '<span class="oya">親：' + oya + "</span>" +
+        note;
+    }
+
+    // 左帯色を残り筋数レベルに合わせる
+    guideEl.classList.remove("lv-good", "lv-warn", "lv-danger");
+    if (remaining >= 7) guideEl.classList.add("lv-good");
+    else if (remaining >= 4) guideEl.classList.add("lv-warn");
+    else guideEl.classList.add("lv-danger");
+  }
+
   // ---- 表示更新 ----
   function render() {
     var remaining = 0;
@@ -438,6 +682,9 @@
     if (remaining >= 7) countEl.classList.add("lv-good");
     else if (remaining >= 4) countEl.classList.add("lv-warn");
     else countEl.classList.add("lv-danger");
+
+    // 勝負打点ラインガイドを更新
+    renderGuide(remaining);
   }
 
   // ---- 2段階リセット ----
@@ -462,9 +709,14 @@
       vibrate(20);
       armTimer = setTimeout(disarm, 2000); // 2秒で元に戻る
     } else {
-      // 実行
+      // 実行: 12筋のチェック解除 ＋ トグルを初期状態へ戻す
       Object.keys(state).forEach(function (k) { state[k] = false; });
       saveState();
+      // 局が変わるため相手・待ち形も初期化（相手:子／自分:良形）
+      settings.opponent = "child";
+      settings.shape = "good";
+      saveSettings();
+      syncToggleUI();
       render();
       vibrate([20, 40, 20]);
       disarm();
@@ -473,7 +725,10 @@
 
   // ---- 初期化 ----
   loadState();
+  loadSettings();
   buildButtons();
+  setupToggles();
+  syncToggleUI();
   render();
 
   // ダブルタップズーム抑止（iOS Safari 等の保険）
