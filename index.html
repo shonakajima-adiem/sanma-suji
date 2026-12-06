@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
+<!-- ===== PWA / スマホ全画面アプリ化 ===== -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="筋カウント">
+<meta name="application-name" content="筋カウント">
 <title>三麻 残り筋カウンター</title>
 <style>
   * {
@@ -49,39 +55,56 @@
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
 
-  /* ===== 上部ステータス ===== */
+  /* ===== 上部ステータス（2カラム均等配置） ===== */
   .status {
     flex: 0 0 auto;
-    text-align: center;
-    padding: 2.2vh 12px 1.6vh;
+    padding: 2.0vh 10px 1.4vh;
   }
 
-  .status .count {
-    font-size: clamp(2.4rem, 12vw, 4rem);
+  .status-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .stat {
+    text-align: center;
+    padding: 0 4px;
+    min-width: 0;
+  }
+  /* 左右カラムの区切り */
+  .stat.col-right {
+    border-left: 1px solid var(--panel-2);
+  }
+
+  .stat .stat-label {
+    font-size: clamp(0.68rem, 3.2vw, 0.85rem);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
+    margin-bottom: 0.3vh;
+    white-space: nowrap;
+  }
+
+  /* 残り筋数・放銃率の数字を同一の特大サイズで揃える */
+  .stat .stat-value {
+    font-size: clamp(2.4rem, 12.5vw, 4rem);
     font-weight: 800;
     line-height: 1;
     letter-spacing: -0.02em;
     transition: color 0.2s;
+    white-space: nowrap;
   }
-  .status .count .unit {
-    font-size: 0.42em;
-    font-weight: 600;
-    color: var(--text-dim);
-    margin-left: 0.2em;
-  }
-  .status .count .num {
+  .stat .stat-value .num {
     transition: color 0.2s;
   }
-
-  .status .rate {
-    margin-top: 0.5vh;
-    font-size: clamp(0.85rem, 4vw, 1.1rem);
+  .stat .stat-value .unit {
+    font-size: 0.38em;
     font-weight: 600;
     color: var(--text-dim);
-  }
-  .status .rate b {
-    color: var(--text);
-    font-weight: 700;
+    margin-left: 0.15em;
+    letter-spacing: 0;
   }
 
   /* 残り筋数レベル色 */
@@ -202,10 +225,18 @@
 <body>
   <!-- 上部ステータス -->
   <div class="status" id="status">
-    <div class="count" id="count">
-      残り <span class="num" id="num">12</span><span class="unit">/ 12 筋</span>
+    <div class="status-grid">
+      <div class="stat col-left">
+        <div class="stat-label">残り筋数</div>
+        <div class="stat-value" id="count">
+          <span class="num" id="num">12</span><span class="unit">/ 12</span>
+        </div>
+      </div>
+      <div class="stat col-right">
+        <div class="stat-label">1筋あたり放銃率</div>
+        <div class="stat-value"><span class="num" id="rate">8.3</span><span class="unit">%</span></div>
+      </div>
     </div>
-    <div class="rate">1筋あたり放銃率目安 <b id="rate">8.3%</b></div>
   </div>
 
   <!-- 中央ボタン -->
@@ -224,6 +255,93 @@
   </div>
 
 <script>
+/* ===== PWA: インラインManifest & アプリアイコンを動的生成 ===== */
+(function () {
+  "use strict";
+
+  // --- アプリアイコン（ダーク背景＋麻雀牌風「筋」字 + 筒子/索子イメージ）をSVG Data URIで生成 ---
+  function iconSVG(size) {
+    var s = size;
+    var r = Math.round(s * 0.18);           // 牌の角丸
+    var m = Math.round(s * 0.09);            // 外側マージン
+    var tw = s - m * 2;                      // 牌本体の幅
+    var th = s - m * 2;
+    var svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' + s + '" height="' + s + '" viewBox="0 0 ' + s + ' ' + s + '">' +
+        '<defs>' +
+          '<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">' +
+            '<stop offset="0" stop-color="#1c1c1e"/>' +
+            '<stop offset="1" stop-color="#121212"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0" stop-color="#f7f4ec"/>' +
+            '<stop offset="1" stop-color="#e2dccd"/>' +
+          '</linearGradient>' +
+        '</defs>' +
+        // 背景
+        '<rect x="0" y="0" width="' + s + '" height="' + s + '" rx="' + Math.round(s * 0.22) + '" fill="url(#bg)"/>' +
+        // 牌本体
+        '<rect x="' + m + '" y="' + m + '" width="' + tw + '" height="' + th + '" rx="' + r + '" fill="url(#tile)"/>' +
+        '<rect x="' + m + '" y="' + m + '" width="' + tw + '" height="' + th + '" rx="' + r + '" fill="none" stroke="#c9c2af" stroke-width="' + Math.max(1, Math.round(s * 0.012)) + '"/>' +
+        // 「筋」の文字
+        '<text x="50%" y="46%" text-anchor="middle" dominant-baseline="central" ' +
+          'font-family="Hiragino Sans, Noto Sans JP, sans-serif" font-weight="900" ' +
+          'font-size="' + Math.round(s * 0.5) + '" fill="#1b7a46">筋</text>' +
+        // 下部に筒子（青丸）・索子（緑棒）イメージ
+        '<circle cx="' + Math.round(s * 0.38) + '" cy="' + Math.round(s * 0.78) + '" r="' + Math.round(s * 0.055) + '" fill="#2d7dd2"/>' +
+        '<rect x="' + Math.round(s * 0.55) + '" y="' + Math.round(s * 0.725) + '" width="' + Math.round(s * 0.035) + '" height="' + Math.round(s * 0.11) + '" rx="' + Math.round(s * 0.017) + '" fill="#1fa968"/>' +
+      '</svg>';
+    return "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
+  }
+
+  var iconUri = iconSVG(512);
+
+  // --- apple-touch-icon ---
+  var appleIcon = document.createElement("link");
+  appleIcon.rel = "apple-touch-icon";
+  appleIcon.href = iconUri;
+  document.head.appendChild(appleIcon);
+
+  // --- favicon も同じアイコンで ---
+  var favicon = document.createElement("link");
+  favicon.rel = "icon";
+  favicon.type = "image/svg+xml";
+  favicon.href = iconUri;
+  document.head.appendChild(favicon);
+
+  // --- インラインWeb App Manifest ---
+  var manifest = {
+    name: "三麻筋カウント",
+    short_name: "筋カウント",
+    display: "standalone",
+    orientation: "portrait",
+    background_color: "#121212",
+    theme_color: "#121212",
+    start_url: ".",
+    scope: ".",
+    icons: [
+      { src: iconUri, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
+      { src: iconUri, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+    ]
+  };
+  try {
+    var manifestBlob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
+    var manifestUrl = URL.createObjectURL(manifestBlob);
+    var manifestLink = document.createElement("link");
+    manifestLink.rel = "manifest";
+    manifestLink.href = manifestUrl;
+    document.head.appendChild(manifestLink);
+  } catch (e) {
+    // Blob/URL非対応環境ではData URIにフォールバック
+    var dataUrl = "data:application/manifest+json;base64," +
+      btoa(unescape(encodeURIComponent(JSON.stringify(manifest))));
+    var manifestLink2 = document.createElement("link");
+    manifestLink2.rel = "manifest";
+    manifestLink2.href = dataUrl;
+    document.head.appendChild(manifestLink2);
+  }
+})();
+
 (function () {
   "use strict";
 
@@ -310,9 +428,9 @@
 
     document.getElementById("num").textContent = remaining;
 
-    // 放銃率目安: 1 / 残り筋数 を %表示（小数第1位）。残り0は0.0%
+    // 放銃率目安: 1 / 残り筋数 を %表示（小数第1位）。残り0は0.0（単位%は別spanで表示）
     var rate = remaining > 0 ? (1 / remaining) * 100 : 0;
-    document.getElementById("rate").textContent = rate.toFixed(1) + "%";
+    document.getElementById("rate").textContent = rate.toFixed(1);
 
     // レベル色: 7以上=緑, 4〜6=黄/橙, 3以下=赤
     var countEl = document.getElementById("count");
